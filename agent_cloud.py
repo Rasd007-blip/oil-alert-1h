@@ -1,3 +1,5 @@
+import csv
+import io
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -17,6 +19,26 @@ RSS_FEEDS = [
     "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=19836391",
 ]
 
+EIA_CSV_URLS = {
+    "WTI (EIA Daily)": "https://raw.githubusercontent.com/datasets/oil-prices/main/data/wti-daily.csv",
+    "Brent (EIA Daily)": "https://raw.githubusercontent.com/datasets/oil-prices/main/data/brent-daily.csv",
+}
+
+
+def get_eia_fallback() -> list[str]:
+    results = []
+    for label, url in EIA_CSV_URLS.items():
+        try:
+            resp = requests.get(url, timeout=15)
+            resp.raise_for_status()
+            rows = list(csv.reader(io.StringIO(resp.text)))
+            if len(rows) >= 2:
+                last_date, last_price = rows[-1][0], rows[-1][1]
+                results.append(f"- {label} : {last_price} $ (au {last_date})")
+        except Exception:
+            pass
+    return results
+
 
 def get_oil_market_snapshot() -> str:
     lines = ["📈 MARCHÉ PÉTROLE (1H)"]
@@ -31,9 +53,16 @@ def get_oil_market_snapshot() -> str:
                 trend = "🟢 HAUSSE" if diff > 0 else ("🔴 BAISSE" if diff < 0 else "⚪ STABLE")
                 lines.append(f"- {label} : {last_close} $ ({diff:+.2f} $ / {pct:+.2f}% sur 1h) → {trend}")
             else:
-                lines.append(f"- {label} : données indisponibles")
+                lines.append(f"- {label} : données 1H indisponibles")
         except Exception as e:
             lines.append(f"- {label} : erreur ({e})")
+
+    eia_lines = get_eia_fallback()
+    if eia_lines:
+        lines.append("")
+        lines.append("🏛️ RÉFÉRENCE OFFICIELLE (US EIA)")
+        lines.extend(eia_lines)
+
     return "\n".join(lines)
 
 
